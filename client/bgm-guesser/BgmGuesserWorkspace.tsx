@@ -10,7 +10,7 @@
 import { useMemo, useState } from "react";
 import MarkIcon from "../components/MarkIcon";
 import { EMPTY_RESULT, applyGuess } from "../dailyGame";
-import DailyGameWorkspace, { useGamePresence } from "../DailyGameWorkspace";
+import DailyGameWorkspace from "../DailyGameWorkspace";
 import { reportGameResult } from "../discord";
 import { GAME_META, type GameMode } from "../games";
 import { GuessControls } from "../GuessControls";
@@ -18,6 +18,7 @@ import ResultsDialog from "../ResultsDialog";
 import type { ActivitySettings } from "../settings";
 import { GuessSlots } from "../shared-ui";
 import { toolStyles, type AppTheme } from "../theme";
+import { useGamePresence } from "../useGamePresence";
 import BgmPlayer from "./BgmPlayer";
 import {
   BGM_GUESSER_ANSWERS,

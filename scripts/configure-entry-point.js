@@ -47,6 +47,7 @@ async function api(method, path, body) {
   const res = await fetch(`${API}${path}`, {
     method,
     headers: HEADERS,
+    // oxlint-disable-next-line unicorn/no-invalid-fetch-options -- GET callers never pass a body
     body: body ? JSON.stringify(body) : undefined,
   });
   if (!res.ok) {

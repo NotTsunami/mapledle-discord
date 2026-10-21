@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import BgmGuesserWorkspace from "./bgm-guesser/BgmGuesserWorkspace";
 import {
   fetchLaunchMode,
@@ -39,6 +39,10 @@ export default function App() {
     updateSettings({ lastMode: next });
   }
 
+  // The handshake runs once on mount; this lets it switch games without
+  // re-running whenever changeMode is recreated.
+  const onLaunchMode = useEffectEvent(changeMode);
+
   useEffect(() => {
     if (!isEmbedded) return;
     let cancelled = false;
@@ -49,7 +53,7 @@ export default function App() {
         // An explicit activity link wins; nothing to claim from the server.
         if (launchModeFromCustomId()) return;
         const launched = await fetchLaunchMode();
-        if (!cancelled && launched) changeMode(launched);
+        if (!cancelled && launched) onLaunchMode(launched);
       })
       .catch((err: unknown) => {
         // The game itself is fully client-side; if auth fails, log it and

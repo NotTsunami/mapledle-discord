@@ -14,7 +14,7 @@
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { SegmentedToggle } from "../components/HeaderControls";
 import { EMPTY_RESULT, applyGuess } from "../dailyGame";
-import DailyGameWorkspace, { useGamePresence } from "../DailyGameWorkspace";
+import DailyGameWorkspace from "../DailyGameWorkspace";
 import { reportGameResult } from "../discord";
 import { GAME_META, type GameMode } from "../games";
 import { GuessControls } from "../GuessControls";
@@ -22,6 +22,7 @@ import ResultsDialog from "../ResultsDialog";
 import type { ActivitySettings } from "../settings";
 import { GuessSlots } from "../shared-ui";
 import { toolStyles, type AppTheme } from "../theme";
+import { useGamePresence } from "../useGamePresence";
 import { SKILL_GUESSER_CLASSES, findSkillGuesserClass } from "./classes";
 import {
   MAX_GUESSES,

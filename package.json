@@ -12,11 +12,12 @@
     "typecheck": "tsc --noEmit",
     "build": "npm run typecheck && vite build",
     "start": "node --env-file-if-exists=.env server/index.ts",
-    "configure-entry-point": "node --env-file-if-exists=.env scripts/configure-entry-point.mjs"
+    "configure-entry-point": "node --env-file-if-exists=.env scripts/configure-entry-point.js",
+    "lint": "oxlint"
   },
   "dependencies": {
     "@napi-rs/canvas": "^1.0.9",
-    "express": "^5.2.1"
+    "express": "^5.3.0"
   },
   "devDependencies": {
     "@discord/embedded-app-sdk": "^2.5.0",
@@ -26,10 +27,13 @@
     "@types/node": "^24",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
-    "@vitejs/plugin-react": "^6.1.1",
-    "react": "19.3.0",
-    "react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.1.2",
+    "oxc-transform-react": "0.152.0",
+    "oxlint": "^1.89.0",
+    "oxlint-tsgolint": "^7.0.2004",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
     "typescript": "^7.0.2",
-    "vite": "^8.3.0"
+    "vite": "^8.3.5"
   }
 }

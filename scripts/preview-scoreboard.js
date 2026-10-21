@@ -3,7 +3,7 @@
   variants) so the layouts can be checked without launching the activity in
   Discord.
 
-  Usage: node scripts/preview-scoreboard.mjs
+  Usage: node scripts/preview-scoreboard.js
 */
 
 import fs from "node:fs";

@@ -5,7 +5,7 @@ import react from "@vitejs/plugin-react";
 // repo root, where server/index.ts serves it.
 export default defineConfig({
   root: "client",
-  plugins: [react()],
+  plugins: [react({ compiler: true })],
   envDir: "..",
   build: {
     outDir: "../dist",

@@ -225,7 +225,7 @@ function drawRow(ctx: SKRSContext2D, mode: GameMode, p: PlayerRow, avatar: Image
   drawGuessRow(ctx, p.marks, maxGuesses, rightX - 56, y + ROW_H / 2);
 }
 
-/** Exported for scripts/preview-scoreboard.mjs. */
+/** Exported for scripts/preview-scoreboard.js. */
 export async function renderScoreboard(
   mode: GameMode,
   day: number,

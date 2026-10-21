@@ -101,7 +101,8 @@ See [DEPLOYMENT.md](DEPLOYMENT.md) §9 for the full dev loop (use a separate
 Discord app for development so the production URL mapping stays untouched).
 
 `npm run build` typechecks and bundles the client into `dist/`;
-`npm start` serves it.
+`npm start` serves it. `npm run lint` runs oxlint (with type-aware rules) over the client, server
+and scripts.
 
 ## Keeping the puzzles in sync with the website
 

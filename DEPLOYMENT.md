@@ -210,7 +210,7 @@ added to a server.
 Scoreboard data (results + posted message ids) persists in the
 `activity-data` volume; days older than yesterday are pruned automatically.
 Preview both games' card layouts locally with
-`node scripts/preview-scoreboard.mjs`.
+`node scripts/preview-scoreboard.js`.
 
 > **Upgrading from the single-game build:** the store file gained a per-game
 > dimension, so an older `scoreboards.json` is discarded on first boot. It only

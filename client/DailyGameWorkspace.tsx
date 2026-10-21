@@ -3,40 +3,19 @@
   games/DailyGameWorkspace. Differences from the web version: no day arrows,
   archive routing or SSR mount gate (the activity is today-only and only ever
   renders in the browser). Instead it owns the header's game switcher, the
-  help and settings dialogs, the optional "Playing as" line, the remount after
-  "Wipe Stats", and the Wordle-style rich presence hook.
+  help and settings dialogs, the optional "Playing as" line, and the remount
+  after "Wipe Stats". The Wordle-style rich presence hook lives in
+  useGamePresence.ts.
 */
 
 import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { HeaderIconButton, SegmentedToggle } from "./components/HeaderControls";
 import HelpDialog from "./components/HelpDialog";
 import SettingsDialog from "./components/SettingsDialog";
-import type { GuessResult, PuzzleClock } from "./dailyGame";
-import { updateGameActivity } from "./discord";
+import type { PuzzleClock } from "./dailyGame";
 import { GAME_META, GAME_MODES, type GameMode } from "./games";
 import type { ActivitySettings } from "./settings";
 import type { AppTheme } from "./theme";
-
-/** Rich presence: the board so far, which guess the player is on, and session time. */
-export function useGamePresence(
-  mode: GameMode,
-  puzzleNumber: number,
-  answer: string,
-  result: GuessResult,
-  maxGuesses: number,
-): void {
-  useEffect(() => {
-    updateGameActivity({
-      game: GAME_META[mode].title,
-      puzzleNumber,
-      squares: result.guesses.map((g) => (g === answer ? "🟩" : "🟥")).join(""),
-      guessCount: result.guesses.length,
-      maxGuesses,
-      done: result.done,
-      won: result.won,
-    });
-  }, [mode, puzzleNumber, answer, result, maxGuesses]);
-}
 
 /**
  * `children` renders the puzzle for the current day. It is remounted when the

@@ -249,7 +249,7 @@ export default function ResultsDialog({
           <button
             type="button"
             className="tool-btn tool-dialog-btn"
-            onClick={handleShare}
+            onClick={() => void handleShare()}
             style={styles.dialogPrimaryBtnStyle}
           >
             {shareState === "copied" ? "Copied!" : "Share Result"}
