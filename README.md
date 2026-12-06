@@ -36,7 +36,7 @@ Discord client ──iframe──▶ <app id>.discordsays.com (activity proxy)
   hint cards and hard-mode toggle for Mapledle; the audio player and area marks
   for BGM Guesser. Fonts are self-hosted via `@fontsource` because Discord's
   CSP blocks Google Fonts inside the activity iframe.
-- **`server/`** — Express 5. Serves the built bundle and exposes
+- **`server/`** — Hono (on `@hono/node-server`). Serves the built bundle and exposes
   `POST /api/token` (also at `/.proxy/api/token`), which exchanges the OAuth2
   authorization code from `sdk.commands.authorize()` for an access token using
   the client secret. Runs as untranspiled TypeScript on **Node 26+** (native
@@ -86,7 +86,7 @@ Requires **Node.js v24+**.
 npm install
 cp .env.example .env     # fill in VITE_DISCORD_CLIENT_ID + DISCORD_CLIENT_SECRET
 
-npm run dev:server       # Express on :3000 (token exchange)
+npm run dev:server       # Hono on :3000 (token exchange)
 npm run dev              # Vite on :5173, proxies /api -> :3000
 ```
 

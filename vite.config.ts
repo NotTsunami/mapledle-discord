@@ -13,7 +13,7 @@ export default defineConfig({
   },
   server: {
     port: 5173,
-    // In dev the Express server (npm run dev:server) handles the OAuth token
+    // In dev the Hono server (npm run dev:server) handles the OAuth token
     // exchange. Discord's production proxy exposes our routes both at the
     // root mapping and under /.proxy/, so mirror both here.
     proxy: {

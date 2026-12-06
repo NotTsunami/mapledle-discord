@@ -342,7 +342,7 @@ production URL mapping.
 ```sh
 npm install
 cp .env.example .env        # dev app's client id + secret
-npm run dev:server          # Express on :3000
+npm run dev:server          # Hono on :3000
 npm run dev                 # Vite on :5173 (proxies /api -> :3000)
 ```
 

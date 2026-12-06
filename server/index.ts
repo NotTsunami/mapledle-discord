@@ -1,5 +1,5 @@
 /*
-  Express server for the MapleDoro Discord Activity (Mapledle + BGM Guesser).
+  Hono server for the MapleDoro Discord Activity (Mapledle + BGM Guesser).
 
   Jobs:
   1. POST /api/token — exchange the OAuth2 authorization code from
@@ -25,7 +25,10 @@
 import { createPublicKey, verify as cryptoVerify, type KeyObject } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import express, { type Request, type Response } from "express";
+import { serve } from "@hono/node-server";
+import { serveStatic } from "@hono/node-server/serve-static";
+import { Hono, type Context } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import {
   GAMES,
   GAME_MODES,
@@ -82,27 +85,30 @@ loadStore();
 // At each UTC rollover, post the ended day's final scoreboards as new messages.
 scheduleEndOfDayScoreboards();
 
-type RawBodyRequest = Request & { rawBody?: Buffer };
+/** The request's JSON object body, or null if it is missing or malformed. */
+function parseJsonObject(bytes: Buffer): Record<string, unknown> | null {
+  try {
+    const value: unknown = JSON.parse(bytes.toString("utf8"));
+    return value !== null && typeof value === "object" && !Array.isArray(value)
+      ? (value as Record<string, unknown>)
+      : null;
+  } catch {
+    return null;
+  }
+}
 
-const app = express();
-// Keep the raw body around: Discord's signature covers the exact bytes.
-app.use(
-  express.json({
-    verify: (req, _res, buf) => {
-      (req as RawBodyRequest).rawBody = buf;
-    },
-  }),
-);
+async function readJson(c: Context): Promise<Record<string, unknown> | null> {
+  return parseJsonObject(Buffer.from(await c.req.arrayBuffer()));
+}
 
 /* ------------------------------------------------------------------ */
 /*  OAuth token exchange                                               */
 /* ------------------------------------------------------------------ */
 
-async function exchangeToken(req: Request, res: Response): Promise<void> {
-  const code = req.body?.code;
+async function exchangeToken(c: Context): Promise<Response> {
+  const code = (await readJson(c))?.code;
   if (typeof code !== "string" || code.length === 0) {
-    res.status(400).json({ error: "missing code" });
-    return;
+    return c.json({ error: "missing code" }, 400);
   }
 
   const discordRes = await fetch("https://discord.com/api/oauth2/token", {
@@ -119,14 +125,13 @@ async function exchangeToken(req: Request, res: Response): Promise<void> {
   if (!discordRes.ok) {
     const detail = await discordRes.text();
     console.error(`Token exchange failed (${discordRes.status}): ${detail}`);
-    res.status(502).json({ error: "token exchange failed" });
-    return;
+    return c.json({ error: "token exchange failed" }, 502);
   }
 
   const { access_token } = (await discordRes.json()) as { access_token: string };
   // Only the access token leaves the server; the refresh token stays out of
   // the client entirely.
-  res.json({ access_token });
+  return c.json({ access_token });
 }
 
 /* ------------------------------------------------------------------ */
@@ -205,16 +210,15 @@ function setPendingMode(interaction: Interaction, mode: GameMode): void {
   pendingModes.set(userId, { mode, at: now });
 }
 
-function handleLaunchMode(req: Request, res: Response): void {
-  const userId = (req.body as { userId?: unknown }).userId;
+async function handleLaunchMode(c: Context): Promise<Response> {
+  const userId = (await readJson(c))?.userId;
   if (typeof userId !== "string" || !SNOWFLAKE.test(userId)) {
-    res.status(400).json({ error: "invalid user id" });
-    return;
+    return c.json({ error: "invalid user id" }, 400);
   }
   const entry = pendingModes.get(userId);
   pendingModes.delete(userId);
   const fresh = entry && Date.now() - entry.at <= PENDING_MODE_TTL_MS;
-  res.json({ mode: fresh ? entry.mode : null });
+  return c.json({ mode: fresh ? entry.mode : null });
 }
 
 /**
@@ -224,13 +228,13 @@ function handleLaunchMode(req: Request, res: Response): void {
   Entry Point command): those still get a card, but leaving the mode unpinned
   lets the client open whichever game the player was in last.
 */
-function launchGame(interaction: Interaction, mode: GameMode, res: Response, pinMode = true): void {
+function launchGame(c: Context, interaction: Interaction, mode: GameMode, pinMode = true): Response {
   if (pinMode) setPendingMode(interaction, mode);
-  res.json({ type: Callback.LAUNCH_ACTIVITY });
   const channelId = interaction.channel?.id ?? interaction.channel_id;
   if (interaction.guild_id && channelId) {
     void postOrUpdateScoreboard(mode, currentPuzzleNumber(mode), interaction.guild_id, channelId);
   }
+  return c.json({ type: Callback.LAUNCH_ACTIVITY });
 }
 
 /** The game a slash command opens, or null if the command doesn't name one. */
@@ -238,51 +242,59 @@ function modeForCommand(name: string | undefined): GameMode | null {
   return GAME_MODES.find((mode) => GAMES[mode].command === `/${name}`) ?? null;
 }
 
-function handleInteraction(req: Request, res: Response): void {
+/**
+  The body of a request Discord signed, or null if the signature doesn't hold
+  (or the body isn't a JSON object). The signature covers the exact bytes, so
+  verify before parsing.
+*/
+async function readSignedJson(
+  c: Context,
+  key: KeyObject,
+): Promise<Record<string, unknown> | null> {
+  const signature = c.req.header("X-Signature-Ed25519");
+  const timestamp = c.req.header("X-Signature-Timestamp");
+  const rawBody = Buffer.from(await c.req.arrayBuffer());
+  if (!signature || !timestamp || !verifySignature(key, signature, timestamp, rawBody)) return null;
+  return parseJsonObject(rawBody);
+}
+
+async function handleInteraction(c: Context): Promise<Response> {
   if (!discordKey) {
-    res.status(501).json({ error: "interactions not configured" });
-    return;
+    return c.json({ error: "interactions not configured" }, 501);
   }
-  const signature = req.get("X-Signature-Ed25519");
-  const timestamp = req.get("X-Signature-Timestamp");
-  const rawBody = (req as RawBodyRequest).rawBody;
-  if (!signature || !timestamp || !rawBody || !verifySignature(discordKey, signature, timestamp, rawBody)) {
-    res.status(401).json({ error: "invalid request signature" });
-    return;
+  const body = await readSignedJson(c, discordKey);
+  if (!body) {
+    return c.json({ error: "invalid request signature" }, 401);
   }
 
-  const interaction = req.body as Interaction;
+  const interaction = body as unknown as Interaction;
 
   switch (interaction.type) {
     case InteractionType.PING:
-      res.json({ type: Callback.PONG });
-      return;
+      return c.json({ type: Callback.PONG });
     case InteractionType.APPLICATION_COMMAND: {
       const name = interaction.data?.name;
       if (name === HELP_COMMAND) {
         // Ephemeral: whoever asked gets the explainer without it landing in
         // the channel. The Play buttons still work from an ephemeral message.
-        res.json({
+        return c.json({
           type: Callback.CHANNEL_MESSAGE_WITH_SOURCE,
           data: { content: helpText(), components: [launchButtonRow()], flags: EPHEMERAL },
         });
-        return;
       }
       // /skill and /bgm name their game; the Entry Point command doesn't, and
       // falls back to Mapledle's card without pinning the player to it.
       const named = modeForCommand(name);
-      launchGame(interaction, named ?? "skill", res, named !== null);
-      return;
+      return launchGame(c, interaction, named ?? "skill", named !== null);
     }
     case InteractionType.MESSAGE_COMPONENT: {
       // Each game's card has its own Play button, so the press names the game.
       const mode = modeForLaunchButton(interaction.data?.custom_id ?? "");
-      if (mode) launchGame(interaction, mode, res);
-      else res.json({ type: Callback.DEFERRED_UPDATE_MESSAGE });
-      return;
+      if (mode) return launchGame(c, interaction, mode);
+      return c.json({ type: Callback.DEFERRED_UPDATE_MESSAGE });
     }
     default:
-      res.status(400).json({ error: "unsupported interaction type" });
+      return c.json({ error: "unsupported interaction type" }, 400);
   }
 }
 
@@ -312,40 +324,44 @@ interface WebhookEvent {
   };
 }
 
-function handleWebhookEvent(req: Request, res: Response): void {
+async function handleWebhookEvent(c: Context): Promise<Response> {
   if (!discordKey) {
-    res.status(501).json({ error: "webhook events not configured" });
-    return;
+    return c.json({ error: "webhook events not configured" }, 501);
   }
-  const signature = req.get("X-Signature-Ed25519");
-  const timestamp = req.get("X-Signature-Timestamp");
-  const rawBody = (req as RawBodyRequest).rawBody;
-  if (!signature || !timestamp || !rawBody || !verifySignature(discordKey, signature, timestamp, rawBody)) {
-    res.status(401).json({ error: "invalid request signature" });
-    return;
+  const signed = await readSignedJson(c, discordKey);
+  if (!signed) {
+    return c.json({ error: "invalid request signature" }, 401);
   }
 
-  const body = req.body as WebhookEvent;
-  // PING and every event type alike: acknowledge, then act.
-  res.status(204).end();
-  if (body.type !== WebhookType.EVENT) return;
-  if (body.event?.type !== "APPLICATION_AUTHORIZED") return;
-
-  // integration_type 1 is a user install — no server to introduce ourselves in.
-  const data = body.event.data;
+  // PING and every event type alike: acknowledge; the welcome post (if any)
+  // runs in the background.
+  const body = signed as unknown as WebhookEvent;
+  const data = body.event?.data;
   const guild = data?.guild;
-  if (data?.integration_type !== 0 || !guild?.id) return;
-  void postWelcome(guild.id, guild.system_channel_id).catch((err: unknown) =>
-    console.error("welcome error:", err),
-  );
+  if (
+    body.type === WebhookType.EVENT &&
+    body.event?.type === "APPLICATION_AUTHORIZED" &&
+    // integration_type 1 is a user install — no server to introduce ourselves in.
+    data?.integration_type === 0 &&
+    guild?.id
+  ) {
+    void postWelcome(guild.id, guild.system_channel_id).catch((err: unknown) =>
+      console.error("welcome error:", err),
+    );
+  }
+  return c.body(null, 204);
 }
 
 /* ------------------------------------------------------------------ */
 /*  Result reporting (feeds the scoreboard card)                       */
 /* ------------------------------------------------------------------ */
 
-function handleResult(req: Request, res: Response): void {
-  const b = req.body as {
+async function handleResult(c: Context): Promise<Response> {
+  const json = await readJson(c);
+  if (!json) {
+    return c.json({ error: "invalid result payload" }, 400);
+  }
+  const b = json as {
     mode?: unknown;
     puzzleNumber?: unknown;
     won?: unknown;
@@ -358,8 +374,7 @@ function handleResult(req: Request, res: Response): void {
 
   const mode = b.mode;
   if (!isGameMode(mode)) {
-    res.status(400).json({ error: "invalid game mode" });
-    return;
+    return c.json({ error: "invalid game mode" }, 400);
   }
   const game = GAMES[mode];
 
@@ -388,15 +403,13 @@ function handleResult(req: Request, res: Response): void {
     (user.avatar === null || (typeof user.avatar === "string" && AVATAR_HASH.test(user.avatar)));
 
   if (!valid) {
-    res.status(400).json({ error: "invalid result payload" });
-    return;
+    return c.json({ error: "invalid result payload" }, 400);
   }
 
   const today = currentPuzzleNumber(mode);
   // Accept yesterday's puzzle briefly around the UTC rollover, nothing older.
   if (day > today || day < today - 1) {
-    res.status(400).json({ error: "stale puzzle number" });
-    return;
+    return c.json({ error: "stale puzzle number" }, 400);
   }
 
   const name =
@@ -419,7 +432,6 @@ function handleResult(req: Request, res: Response): void {
     },
     today,
   );
-  res.json({ ok: true });
 
   // Include the reporting channel: if it has no card for this day yet (the
   // player launched from an older day's post), a new card is posted there
@@ -427,21 +439,27 @@ function handleResult(req: Request, res: Response): void {
   if (scoreboardEnabled()) {
     void updateGuildScoreboards(mode, day, b.guildId as string, b.channelId as string);
   }
+  return c.json({ ok: true });
 }
 
 /* ------------------------------------------------------------------ */
 /*  Routes                                                             */
 /* ------------------------------------------------------------------ */
 
+const app = new Hono();
+
+// Same 100 KB cap Express used to apply: every body we accept is tiny.
+app.use(bodyLimit({ maxSize: 100 * 1024 }));
+
 // Discord's activity proxy exposes mapped routes under /.proxy/<prefix>; the
-// root mapping also serves them bare. Accept both so the client can fetch
-// either path.
-app.post("/api/token", exchangeToken);
-app.post("/.proxy/api/token", exchangeToken);
-app.post("/api/result", handleResult);
-app.post("/.proxy/api/result", handleResult);
-app.post("/api/launch-mode", handleLaunchMode);
-app.post("/.proxy/api/launch-mode", handleLaunchMode);
+// root mapping also serves them bare. Mount the same routes at both so the
+// client can fetch either path.
+const api = new Hono()
+  .post("/token", exchangeToken)
+  .post("/result", handleResult)
+  .post("/launch-mode", handleLaunchMode);
+app.route("/api", api);
+app.route("/.proxy/api", api);
 
 // Discord calls these directly (not through the activity proxy). They take
 // separate URLs in the Developer Portal and expect different responses to their
@@ -449,21 +467,13 @@ app.post("/.proxy/api/launch-mode", handleLaunchMode);
 app.post("/interactions", handleInteraction);
 app.post("/webhook-events", handleWebhookEvent);
 
-app.get("/healthz", (_req, res) => {
-  res.send("ok");
-});
+app.get("/healthz", (c) => c.text("ok"));
 
 const distDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../dist");
-app.use(express.static(distDir));
+app.use("*", serveStatic({ root: distDir }));
 // SPA fallback: every other GET serves the app shell.
-app.use((req, res, next) => {
-  if (req.method !== "GET") {
-    next();
-    return;
-  }
-  res.sendFile(path.join(distDir, "index.html"));
-});
+app.get("*", serveStatic({ path: path.join(distDir, "index.html") }));
 
-app.listen(PORT, () => {
+serve({ fetch: app.fetch, port: PORT }, () => {
   console.log(`mapledoro-discord-activity listening on :${PORT}`);
 });

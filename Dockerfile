@@ -14,7 +14,7 @@ RUN npm ci
 COPY . .
 RUN npm run build
 
-# Runtime stage: Express only (client deps are devDependencies by design).
+# Runtime stage: Hono server only (client deps are devDependencies by design).
 FROM node:26-alpine
 WORKDIR /app
 ENV NODE_ENV=production
