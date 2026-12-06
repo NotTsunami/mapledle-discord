@@ -1,5 +1,5 @@
 # Build stage: typecheck + bundle the client with Vite.
-FROM node:24-alpine AS build
+FROM node:26-alpine AS build
 WORKDIR /app
 
 # VITE_DISCORD_CLIENT_ID is public and gets inlined into the client bundle at
@@ -15,7 +15,7 @@ COPY . .
 RUN npm run build
 
 # Runtime stage: Express only (client deps are devDependencies by design).
-FROM node:24-alpine
+FROM node:26-alpine
 WORKDIR /app
 ENV NODE_ENV=production
 
@@ -38,5 +38,5 @@ COPY --from=build /app/dist ./dist
 
 EXPOSE 3000
 USER node
-# Node 24 runs the TypeScript server directly via type stripping.
+# Node 26 runs the TypeScript server directly via type stripping.
 CMD ["node", "server/index.ts"]

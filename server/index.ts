@@ -19,10 +19,10 @@
      shows up on their guild's scoreboard card for that game.
   6. Serve the built client bundle from dist/.
 
-  Runs as untranspiled TypeScript via Node 24 type stripping (node server/index.ts).
+  Runs as untranspiled TypeScript via Node 26 type stripping (node server/index.ts).
 */
 
-import { createPublicKey, verify as cryptoVerify } from "node:crypto";
+import { createPublicKey, verify as cryptoVerify, type KeyObject } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import express, { type Request, type Response } from "express";
@@ -52,7 +52,25 @@ if (!CLIENT_ID || !CLIENT_SECRET) {
   console.error("Missing VITE_DISCORD_CLIENT_ID or DISCORD_CLIENT_SECRET (see .env.example).");
   process.exit(1);
 }
-if (!PUBLIC_KEY || !scoreboardEnabled()) {
+/*
+  The Developer Portal shows the public key as 32 raw Ed25519 bytes in hex;
+  Node 26 imports that directly. Parsed once here, so a malformed key fails at
+  startup instead of turning every signed request into a 401.
+*/
+let discordKey: KeyObject | null = null;
+if (PUBLIC_KEY) {
+  try {
+    discordKey = createPublicKey({
+      key: Buffer.from(PUBLIC_KEY, "hex"),
+      format: "raw-public",
+      asymmetricKeyType: "ed25519",
+    });
+  } catch {
+    console.error("DISCORD_PUBLIC_KEY is not a valid hex Ed25519 public key.");
+    process.exit(1);
+  }
+}
+if (!discordKey || !scoreboardEnabled()) {
   console.warn(
     "DISCORD_PUBLIC_KEY and/or DISCORD_BOT_TOKEN not set. The /interactions and " +
       "/webhook-events endpoints, the scoreboard cards and the join message are " +
@@ -118,16 +136,13 @@ async function exchangeToken(req: Request, res: Response): Promise<void> {
 const SNOWFLAKE = /^\d{5,25}$/;
 const AVATAR_HASH = /^[a-z0-9_]{5,40}$/i;
 
-// node:crypto wants an SPKI key; this DER prefix wraps a raw Ed25519 key.
-const ED25519_SPKI_PREFIX = Buffer.from("302a300506032b6570032100", "hex");
-
-function verifySignature(signatureHex: string, timestamp: string, rawBody: Buffer): boolean {
+function verifySignature(
+  key: KeyObject,
+  signatureHex: string,
+  timestamp: string,
+  rawBody: Buffer,
+): boolean {
   try {
-    const key = createPublicKey({
-      key: Buffer.concat([ED25519_SPKI_PREFIX, Buffer.from(PUBLIC_KEY!, "hex")]),
-      format: "der",
-      type: "spki",
-    });
     return cryptoVerify(
       null,
       Buffer.concat([Buffer.from(timestamp), rawBody]),
@@ -224,14 +239,14 @@ function modeForCommand(name: string | undefined): GameMode | null {
 }
 
 function handleInteraction(req: Request, res: Response): void {
-  if (!PUBLIC_KEY) {
+  if (!discordKey) {
     res.status(501).json({ error: "interactions not configured" });
     return;
   }
   const signature = req.get("X-Signature-Ed25519");
   const timestamp = req.get("X-Signature-Timestamp");
   const rawBody = (req as RawBodyRequest).rawBody;
-  if (!signature || !timestamp || !rawBody || !verifySignature(signature, timestamp, rawBody)) {
+  if (!signature || !timestamp || !rawBody || !verifySignature(discordKey, signature, timestamp, rawBody)) {
     res.status(401).json({ error: "invalid request signature" });
     return;
   }
@@ -298,14 +313,14 @@ interface WebhookEvent {
 }
 
 function handleWebhookEvent(req: Request, res: Response): void {
-  if (!PUBLIC_KEY) {
+  if (!discordKey) {
     res.status(501).json({ error: "webhook events not configured" });
     return;
   }
   const signature = req.get("X-Signature-Ed25519");
   const timestamp = req.get("X-Signature-Timestamp");
   const rawBody = (req as RawBodyRequest).rawBody;
-  if (!signature || !timestamp || !rawBody || !verifySignature(signature, timestamp, rawBody)) {
+  if (!signature || !timestamp || !rawBody || !verifySignature(discordKey, signature, timestamp, rawBody)) {
     res.status(401).json({ error: "invalid request signature" });
     return;
   }

@@ -13,7 +13,7 @@
     "skipLibCheck": true,
     "isolatedModules": true,
     "verbatimModuleSyntax": true,
-    // The server runs as untranspiled TypeScript under Node 24's type
+    // The server runs as untranspiled TypeScript under Node 26's type
     // stripping, which only supports erasable syntax (no enums, namespaces,
     // or parameter properties).
     "erasableSyntaxOnly": true,

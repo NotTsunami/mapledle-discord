@@ -39,7 +39,7 @@ Discord client ──iframe──▶ <app id>.discordsays.com (activity proxy)
 - **`server/`** — Express 5. Serves the built bundle and exposes
   `POST /api/token` (also at `/.proxy/api/token`), which exchanges the OAuth2
   authorization code from `sdk.commands.authorize()` for an access token using
-  the client secret. Runs as untranspiled TypeScript on **Node 24+** (native
+  the client secret. Runs as untranspiled TypeScript on **Node 26+** (native
   type stripping) — no build step for the server.
 - **Slash commands and the join message** — `/interactions` handles `/skill`,
   `/bgm`, `/help` and the cards' Play buttons. `/webhook-events` is a second,
