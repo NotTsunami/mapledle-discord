@@ -80,7 +80,7 @@ Either way the header has a **Skill / BGM** switcher.
 
 ## Development
 
-Requires **Node.js v24+**.
+Requires **Node.js v26+**.
 
 ```sh
 npm install
