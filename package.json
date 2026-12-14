@@ -18,7 +18,7 @@
   "dependencies": {
     "@hono/node-server": "^2.1.11",
     "@napi-rs/canvas": "^1.2.1",
-    "hono": "^4.13.23"
+    "hono": "^5.0.2"
   },
   "devDependencies": {
     "@discord/embedded-app-sdk": "^2.5.0",
